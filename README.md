@@ -25,6 +25,16 @@ It checks for a new version when you open it and downloads it in the background.
 that shows up at the bottom to restart into it, or it goes in the next time you open the app.
 Updates on Linux need `curl`, which you most likely have already.
 
+## Drag clicking on Linux
+
+Most Linux desktops ignore clicks that come really close together, in case they're from a worn out
+mouse button. That also eats drag clicks, in every app. If your drags come out a lot shorter than
+they should, put this in `/etc/libinput/local-overrides.quirks` and restart:
+
+    [Drag clicking]
+    MatchUdevType=mouse
+    ModelBouncingKeys=1
+
 ## Building
 
 On Linux, `scripts/install-linux.sh` in a clone of the repo builds and installs it (needs Rust).
