@@ -92,7 +92,20 @@ impl Updater {
             let _ = fs::remove_file(sig);
             return false;
         }
-        self.swap() && Command::new(&self.app).spawn().is_ok()
+        self.swap() && self.restart()
+    }
+
+    fn restart(&self) -> bool {
+        let mut new = Command::new(&self.app);
+        // Turns this process into the new version. A separate one can get closed along with this
+        // one, depending on what started it.
+        #[cfg(unix)]
+        {
+            let _ = std::os::unix::process::CommandExt::exec(&mut new);
+            false
+        }
+        #[cfg(not(unix))]
+        new.spawn().is_ok()
     }
 
     fn swap(&self) -> bool {
