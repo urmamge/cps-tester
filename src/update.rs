@@ -63,7 +63,9 @@ impl Updater {
 
         let part = self.beside(&format!(".{}.part", std::process::id()));
         let url = format!("{}/download/v{version}/{NAME}", self.releases);
-        let ready = curl(&url, Some(&part)).is_some()
+        // no point downloading it if this folder can't be written to
+        let ready = fs::write(&part, "").is_ok()
+            && curl(&url, Some(&part)).is_some()
             && fs::read(&part).is_ok_and(|bytes| self.verify(&bytes, &sig))
             && executable(&part)
             && fs::write(&staged_sig, &sig).is_ok()
@@ -271,6 +273,13 @@ mod tests {
         let u = updater("none", "http://127.0.0.1:9".into(), "0.1.0");
         assert!(!u.fetch());
         assert_eq!(files(&u), 1);
+    }
+
+    #[test]
+    fn folder_that_cant_be_written_to() {
+        let mut u = updater("folder", fake_github(fixture(NAME)), "0.1.0");
+        u.app = u.app.with_file_name("missing").join(NAME);
+        assert!(!u.fetch());
     }
 
     /// A newer version put there by hand shouldn't be replaced by an older waiting update.
