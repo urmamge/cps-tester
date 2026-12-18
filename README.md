@@ -13,9 +13,21 @@ Drag test shows how many clicks you got in each drag, with your average and best
 The button on the right switches between left and right click. Scores aren't saved anywhere, so
 they're gone when you switch something or close it.
 
+## Download
+
+Get it from the [latest release](https://github.com/urmamge/cps-tester/releases/latest):
+
+- Windows: `CPS-Tester.exe`, there's no installer so just run it. Windows might warn you the first
+  time because it isn't signed with a paid certificate, click More info then Run anyway.
+- Linux: `cps-tester-linux-x64.tar.gz`, unpack it and run `./install.sh` to add it to the app menu.
+
+It checks for a new version when you open it and downloads it in the background. Click the line
+that shows up at the bottom to restart into it, or it goes in the next time you open the app.
+Updates on Linux need `curl`, which you most likely have already.
+
 ## Building
 
-On Linux, `scripts/install-linux.sh` builds it and adds it to the app menu (needs Rust).
+On Linux, `scripts/install-linux.sh` in a clone of the repo builds and installs it (needs Rust).
 
 On Windows, run `cargo build --release` and you get `target/release/cps-tester.exe`. The icon
 needs `windres`, set `WINDRES` if it isn't on your PATH.

@@ -1,0 +1,71 @@
+# Builds, signs and drafts a release when a version tag is pushed. Running it by hand from the
+# Actions tab gives the same files without a release.
+#
+# The app only installs updates signed with the MINISIGN_KEY secret, and it finds them by file
+# name, so don't rename the files.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # old Ubuntu so the Linux build runs on older distros too
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          v="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match $v in Cargo.toml"
+            exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - run: cargo test
+      - run: cargo build --release
+      - run: cargo build --release --target x86_64-pc-windows-gnu
+        env:
+          WINDRES: x86_64-w64-mingw32-windres
+      - name: Package
+        run: |
+          mkdir -p dist cps-tester
+          cp target/x86_64-pc-windows-gnu/release/cps-tester.exe dist/CPS-Tester.exe
+          cp target/release/cps-tester dist/cps-tester-linux-x64
+          cp target/release/cps-tester LICENSE cps-tester/
+          cp assets/icon-256.png cps-tester/cps-tester.png
+          cp scripts/install-linux.sh cps-tester/install.sh
+          tar czf dist/cps-tester-linux-x64.tar.gz cps-tester
+      - name: Sign
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+        run: |
+          cargo install rsign2 --locked --quiet
+          umask 077
+          printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/key"
+          pub=$(sed -n 's/^const PUBLIC_KEY: &str = "\(.*\)";/\1/p' src/update.rs)
+          for f in CPS-Tester.exe cps-tester-linux-x64; do
+            rsign sign -W -s "$RUNNER_TEMP/key" -t "cps-tester $VERSION $f" "dist/$f" < /dev/null
+            rsign verify -P "$pub" "dist/$f"
+          done
+          rm "$RUNNER_TEMP/key"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cps-tester
+          path: dist/*
+      - uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
+        with:
+          draft: true
+          name: ${{ github.ref_name }}
+          files: dist/*

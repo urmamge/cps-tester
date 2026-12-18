@@ -4,6 +4,7 @@
 mod clicks;
 mod draw;
 mod ui;
+mod update;
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -17,6 +18,7 @@ use winit::window::{Theme, Window, WindowId};
 
 use draw::{Canvas, Fonts};
 use ui::{Button, Ui};
+use update::Updater;
 
 const SIZE: (f32, f32) = (300.0, 300.0);
 const MIN_SIZE: (f32, f32) = (280.0, 240.0);
@@ -29,6 +31,7 @@ struct App {
     ui: Ui,
     /// Mouse position in logical pixels, while it's over the window.
     mouse: Option<(f32, f32)>,
+    updater: Option<Updater>,
 }
 
 impl App {
@@ -110,6 +113,12 @@ impl ApplicationHandler for App {
         }
     }
 
+    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+        self.ui.update_ready = true;
+        self.update_hover();
+        self.redraw();
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -131,7 +140,14 @@ impl ApplicationHandler for App {
                     MouseButton::Right => Button::Right,
                     _ => return,
                 };
-                self.ui.press(self.target(), button, Instant::now());
+                let target = self.target();
+                if target == Some(ui::Target::Update) && button == Button::Left {
+                    if self.updater.as_ref().is_some_and(Updater::install) {
+                        return event_loop.exit();
+                    }
+                    self.ui.update_ready = false;
+                }
+                self.ui.press(target, button, Instant::now());
                 self.ui.hover = self.target();
                 self.redraw();
             }
@@ -147,7 +163,17 @@ impl ApplicationHandler for App {
 }
 
 fn main() {
-    let event_loop = EventLoop::new().expect("couldn't start");
-    let mut app = App { view: None, fonts: Fonts::load(), ui: Ui::new(), mouse: None };
+    let updater = Updater::new();
+    if updater.as_ref().is_some_and(Updater::install) {
+        return;
+    }
+    let event_loop = EventLoop::<()>::with_user_event().build().expect("couldn't start");
+    if let Some(updater) = updater.clone() {
+        let proxy = event_loop.create_proxy();
+        update::start(updater, move || {
+            let _ = proxy.send_event(());
+        });
+    }
+    let mut app = App { view: None, fonts: Fonts::load(), ui: Ui::new(), mouse: None, updater };
     event_loop.run_app(&mut app).expect("the window closed unexpectedly");
 }
