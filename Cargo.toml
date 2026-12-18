@@ -7,6 +7,7 @@ license = "MIT"
 
 [dependencies]
 ab_glyph = "0.2"
+minisign-verify = "0.3"
 softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle", "x11"] }
 

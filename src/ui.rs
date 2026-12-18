@@ -35,6 +35,8 @@ pub enum Target {
     Click,
     Length(usize),
     Pad,
+    /// The line under the pad that restarts into a new version.
+    Update,
 }
 
 pub struct Ui {
@@ -44,6 +46,7 @@ pub struct Ui {
     pub button: Button,
     pub menu: bool,
     pub hover: Option<Target>,
+    pub update_ready: bool,
 }
 
 fn secs(s: f32) -> String {
@@ -67,9 +70,8 @@ fn click_rect(w: f32) -> Rect {
     Rect::new(w - MARGIN - CLICK_W, MARGIN, CLICK_W, BAR_H)
 }
 
-fn pad_rect(w: f32, h: f32) -> Rect {
-    let top = MARGIN + BAR_H + 8.0;
-    Rect::new(MARGIN, top, w - 2.0 * MARGIN, h - top - MARGIN)
+fn update_rect(w: f32, h: f32) -> Rect {
+    Rect::new(MARGIN, h - 30.0, w - 2.0 * MARGIN, 24.0)
 }
 
 impl Ui {
@@ -81,7 +83,19 @@ impl Ui {
             button: Button::Left,
             menu: false,
             hover: None,
+            update_ready: false,
         }
+    }
+
+    /// Only before a test, so it can't be hit by accident or move the pad during one.
+    fn shows_update(&self) -> bool {
+        self.update_ready && self.timed.state == State::Idle && self.drags.counts.is_empty()
+    }
+
+    fn pad_rect(&self, w: f32, h: f32) -> Rect {
+        let top = MARGIN + BAR_H + 8.0;
+        let bottom = if self.shows_update() { update_rect(w, h).y - 4.0 } else { h - MARGIN };
+        Rect::new(MARGIN, top, w - 2.0 * MARGIN, bottom - top)
     }
 
     /// What's under the mouse, in a window `w` by `h`.
@@ -95,8 +109,10 @@ impl Ui {
             Some(Target::Drag)
         } else if click_rect(w).contains(at) {
             Some(Target::Click)
-        } else if pad_rect(w, h).contains(at) {
+        } else if self.pad_rect(w, h).contains(at) {
             Some(Target::Pad)
+        } else if self.shows_update() && update_rect(w, h).contains(at) {
+            Some(Target::Update)
         } else {
             None
         }
@@ -140,7 +156,7 @@ impl Ui {
                 self.timed.secs = LENGTHS[i];
                 self.reset();
             }
-            Some(Target::Pad) | None => {}
+            Some(Target::Pad | Target::Update) | None => {}
         }
     }
 
@@ -160,7 +176,7 @@ impl Ui {
         c.pixels.fill(BG);
         let (w, h) = (c.width as f32 / c.scale, c.height as f32 / c.scale);
 
-        let pad = pad_rect(w, h);
+        let pad = self.pad_rect(w, h);
         let active = if self.dragging { !self.drags.counts.is_empty() } else { self.timed.state != State::Idle };
         let border = match self.timed.state {
             State::Done { .. } => GOOD,
@@ -181,6 +197,12 @@ impl Ui {
         }
         let click = if self.button == Button::Left { "Left click" } else { "Right click" };
         self.draw_button(c, click_rect(w), click, Target::Click);
+
+        if self.shows_update() {
+            let r = update_rect(w, h);
+            let color = if self.hover == Some(Target::Update) { TEXT } else { GOOD };
+            c.text("Update ready, click to restart", r.x + r.w / 2.0, r.y + r.h / 2.0, 12.5, false, color);
+        }
 
         if self.menu {
             c.boxed(menu_rect(), 8.0, PANEL, MUTED);
@@ -298,6 +320,21 @@ mod tests {
     }
 
     #[test]
+    fn update_line_only_shows_before_a_test() {
+        let now = Instant::now();
+        let mut ui = Ui::new();
+        assert_eq!(at(150.0, 280.0, &ui), Some(Target::Pad));
+        ui.update_ready = true;
+        assert_eq!(at(150.0, 280.0, &ui), Some(Target::Update));
+        ui.press(Some(Target::Pad), Button::Left, now);
+        assert_eq!(at(150.0, 280.0, &ui), Some(Target::Pad));
+        ui.press(Some(Target::Drag), Button::Left, now);
+        assert_eq!(at(150.0, 280.0, &ui), Some(Target::Update));
+        ui.press(Some(Target::Pad), Button::Left, now);
+        assert_eq!(at(150.0, 280.0, &ui), Some(Target::Pad));
+    }
+
+    #[test]
     fn buttons_dont_overlap_at_the_smallest_size() {
         assert!(DRAG_BTN.x + DRAG_BTN.w < click_rect(crate::MIN_SIZE.0).x);
         assert!(menu_rect().y + menu_rect().h < crate::MIN_SIZE.1);
@@ -327,7 +364,9 @@ mod tests {
         for (d, n) in [4u64, 7, 9, 6, 12, 8, 10, 3, 11, 14, 9, 10, 13, 8].into_iter().enumerate() {
             (0..n).for_each(|i| drags.press(Some(Target::Pad), Button::Right, t + ms(d as u64 * 500 + i * 10)));
         }
-        let all = [("idle", Ui::new(), 0), ("menu", menu, 0), ("running", run, 4950), ("done", done, 6000), ("drag-empty", empty, 0), ("drag", drags, 7000)];
+        let mut update = Ui::new();
+        update.update_ready = true;
+        let all = [("idle", Ui::new(), 0), ("update", update, 0), ("menu", menu, 0), ("running", run, 4950), ("done", done, 6000), ("drag-empty", empty, 0), ("drag", drags, 7000)];
         for (name, ui, when) in &all {
             for (size, scale) in [((300, 300), 1.0), ((280, 240), 1.0), ((600, 600), 2.0)] {
                 let mut pixels = vec![0; size.0 * size.1];
