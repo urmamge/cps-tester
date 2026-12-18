@@ -82,7 +82,7 @@ impl ApplicationHandler for App {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("CPS Tester")
+            .with_title("Click Speed Test")
             .with_theme(Some(Theme::Dark))
             .with_inner_size(LogicalSize::new(SIZE.0, SIZE.1))
             .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1));

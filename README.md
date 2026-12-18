@@ -1,4 +1,4 @@
-# CPS Tester
+# Click Speed Test
 
 A tiny CPS test and drag click counter for Windows and Linux. It's a cut down version of my
 [Drag Trainer](https://github.com/urmamge/drag-trainer), for when you just want a small window

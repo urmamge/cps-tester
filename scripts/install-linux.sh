@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs CPS Tester for the current user: the app in ~/.local/bin, icon and app menu entry in
+# Installs Click Speed Test for the current user: the app in ~/.local/bin, icon and app menu entry in
 # ~/.local/share. In the release download it installs the app next to it, in a clone of the repo
 # it builds it first (needs Rust).
 set -euo pipefail
@@ -20,7 +20,7 @@ install -Dm644 "$icon" "$HOME/.local/share/icons/hicolor/256x256/apps/cps-tester
 install -Dm644 /dev/stdin "$HOME/.local/share/applications/cps-tester.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=CPS Tester
+Name=Click Speed Test
 Comment=Tiny CPS test and drag click counter
 Exec="$HOME/.local/bin/cps-tester"
 Icon=cps-tester
@@ -28,4 +28,4 @@ Terminal=false
 Categories=Utility;
 StartupWMClass=cps-tester
 DESKTOP
-echo "Installed, CPS Tester is in the app menu"
+echo "Installed, Click Speed Test is in the app menu"
