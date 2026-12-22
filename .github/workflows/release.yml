@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -26,11 +26,11 @@ jobs:
             echo "Tag $GITHUB_REF_NAME doesn't match $v in Cargo.toml"
             exit 1
           fi
-          echo "VERSION=$v" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: x86_64-pc-windows-gnu
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
       - run: cargo test
       - run: cargo build --release
@@ -46,16 +46,32 @@ jobs:
           cp assets/icon-256.png cps-tester/cps-tester.png
           cp scripts/install-linux.sh cps-tester/install.sh
           tar czf dist/cps-tester-linux-x64.tar.gz cps-tester
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: dist/*
+
+  # The key is only in the last step here, away from everything that gets downloaded to build with.
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+          path: dist
+      - run: cargo install rsign2 --version 0.6.7 --locked --quiet
       - name: Sign
         env:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
         run: |
-          cargo install rsign2 --locked --quiet
           umask 077
           printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/key"
+          v="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           pub=$(sed -n 's/^const PUBLIC_KEY: &str = "\(.*\)";/\1/p' src/update.rs)
           for f in CPS-Tester.exe cps-tester-linux-x64; do
-            rsign sign -W -s "$RUNNER_TEMP/key" -t "cps-tester $VERSION $f" "dist/$f" < /dev/null
+            rsign sign -W -s "$RUNNER_TEMP/key" -t "cps-tester $v $f" "dist/$f" < /dev/null
             rsign verify -P "$pub" "dist/$f"
           done
           rm "$RUNNER_TEMP/key"
@@ -63,8 +79,19 @@ jobs:
         with:
           name: cps-tester
           path: dist/*
-      - uses: softprops/action-gh-release@v2
-        if: github.ref_type == 'tag'
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cps-tester
+          path: dist
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           draft: true
           name: ${{ github.ref_name }}
